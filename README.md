@@ -6,6 +6,42 @@ PWA Quran reader with translations, tafsir, recitation, bookmarks, and azkar. Th
 
 **Hadith app:** https://aamar-shahzad.github.io/hadith-mobile/
 
+## Mushaf book (default view)
+
+The app opens on a closed hardcover mushaf. Tap the cover to open it at the page you last read.
+The book is the 604-page Madani mushaf (King Fahd Complex print, Hafs), drawn as a 3D open book:
+two pages on wide screens, one page on phones and portrait tablets.
+
+- **Turn pages** like a printed mushaf (bound on the right): tap the left page or swipe right for
+  the next page, tap the right page or swipe left to go back. Drag a page corner to turn it by hand.
+  Keys: ← next, → previous, Home, End.
+- **Tap a verse** for Play (recitation continues from that verse), Tafsir, Meaning (translation),
+  Save (bookmark with a note), Copy and Link.
+- **Toolbar:** contents (surahs, juz, go to page or verse, search), page arrows, play or pause,
+  bookmark, bookmarks list, translation drawer, night reading, settings and the app menu.
+  While a verse is recited it is highlighted, and the book turns to the next page by itself.
+- **Reading options → Reading view** switches back to the scroll reader (by ayah or Indo-Pak 15-line).
+  **Page turning** chooses between the realistic paper fold and simple page swaps.
+- Deep links: `?page=1..604` opens that book page, `?surah=2&ayah=255` opens the verse,
+  `?play=1` starts recitation, `?view=scroll` or `?view=book` picks the view.
+- The last page read and bookmarks are saved on the device.
+
+### Book text and its sources
+
+| What | Source |
+| --- | --- |
+| Page text and line layout | Quran.com API v4 `verses/by_page?mushaf=1` (QPC V2 glyph codes, word `line_number`) |
+| Page fonts | QPC V2 per-page fonts from `verses.quran.foundation` (the glyph codes only render with these) |
+| Copy, search and screen-reader text | `text_uthmani` from the same API response |
+| Bismillah line | Verse 1:1 `text_uthmani` from Quran.com |
+| Translation drawer | Al Quran Cloud `/v1/page/{page}/{edition}` (same 604 pages) |
+| Page index (surah, juz and verse → page) | `assets/book/madani-index.json`, built from the Quran.com API |
+
+No Quran text is typed into the code or changed: the book shows the strings as the API returns them.
+`node scripts/build-madani-index.mjs` rebuilds the index and checks the data: 6236 verses, each once,
+in order, on 604 pages, with 114 surahs and 30 juz. Verse counts are cross-checked against Al Quran Cloud.
+`node scripts/build-madani-index.mjs --check` compares the committed index with the API.
+
 ## Offline use
 
 - On install, the service worker tries to cache `index.html`, the manifest, app scripts/CSS, home-screen icons (192, 512, maskable, Apple touch), and the pinned Phosphor icon script (each request times out after a few seconds so install does not hang).
@@ -71,7 +107,9 @@ After changing Tailwind **utility classes** in `index.html`, run `npm run build:
 npm run test:e2e
 ```
 
-Runs a Playwright smoke test (load app, play first ayah, assert audio URL).
+Runs the Playwright tests: the scroll reader smoke test (load, play first ayah, assert audio URL) and the
+book tests in `e2e/book.spec.js` (cover, page turns by key, tap and corner drag, surah, juz and verse
+navigation, audio highlight, bookmarks across reload, translation drawer, phone layout).
 
 ## Reader cache
 
