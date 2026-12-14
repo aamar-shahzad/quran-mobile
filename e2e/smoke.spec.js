@@ -1,8 +1,8 @@
 // @ts-check
 const { test, expect } = require('@playwright/test');
 
-test('loads reader and starts ayah audio', async ({ page }) => {
-  await page.goto('/');
+test('scroll reader loads and starts ayah audio', async ({ page }) => {
+  await page.goto('/?view=scroll');
 
   await page.waitForFunction(() => {
     const splash = document.getElementById('appStartupSplash');
