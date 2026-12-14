@@ -765,9 +765,6 @@ html.dark .mb-paper::after {
 }
 
 /* Immersive: tap the middle of the page to hide the toolbar */
-.mb-root.is-immersive .mb-stage {
-  padding-top: max(0.4rem, env(safe-area-inset-top, 0px));
-}
 .mb-root.is-immersive .mb-toolbar {
   opacity: 0;
   transform: translateY(-110%);
@@ -1332,4 +1329,168 @@ html body.book-view #audioPlayerBar .player-control-btn--play:hover {
 }
 body.book-view .mb-stage {
   padding-bottom: calc(var(--audio-bar-h, 0px) * 1.15);
+}
+
+/* Controls fade away while reading; a mouse move, Tab, or a tap in the middle of the page brings them back. */
+.mb-toolbar {
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+html body.book-view.book-chrome-hidden #audioPlayerBar:not(.player-hidden) {
+  opacity: 0;
+  transform: translate(-50%, 130%);
+  pointer-events: none;
+}
+html body.book-view #audioPlayerBar {
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+/* ---------- Large screens: bigger controls (44px targets), docked side panel ---------- */
+@media (min-width: 1024px) {
+  :root {
+    --mb-toolbar-h: 3.75rem;
+  }
+  .mb-toolbar-inner {
+    gap: 0.25rem;
+    padding: 0.35rem 0.5rem;
+  }
+  .mb-btn {
+    min-width: 2.9rem;
+    height: 2.9rem;
+  }
+  .mb-btn i {
+    font-size: 1.4rem;
+  }
+  .mb-title {
+    max-width: 24rem;
+    padding: 0 1rem;
+  }
+  .mb-title-main {
+    font-size: 1rem;
+  }
+  .mb-title-sub {
+    font-size: 0.76rem;
+  }
+  .mb-verse-menu .mb-btn {
+    height: 2.6rem;
+    font-size: 0.85rem;
+  }
+}
+@media (min-width: 1200px) {
+  .mb-stage {
+    transition: padding-right 0.32s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .mb-root.has-drawer .mb-stage {
+    padding-right: min(26rem, 30vw);
+  }
+  .mb-root.has-drawer .mb-toolbar {
+    right: min(26rem, 30vw);
+  }
+  .mb-drawer {
+    width: min(26rem, 30vw);
+    box-shadow: -10px 0 30px rgba(0, 0, 0, 0.35);
+  }
+  .mb-scrim.is-open {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* ---------- Phones: toolbar at the bottom within thumb reach (iOS pattern) ---------- */
+@media (max-width: 640px) {
+  .mb-toolbar {
+    top: auto;
+    bottom: 0;
+    padding: 0.35rem max(0.5rem, env(safe-area-inset-right, 0px)) max(0.45rem, env(safe-area-inset-bottom, 0px)) max(0.5rem, env(safe-area-inset-left, 0px));
+  }
+  .mb-root.is-immersive .mb-toolbar {
+    transform: translateY(115%);
+  }
+  .mb-stage {
+    padding-top: max(0.5rem, env(safe-area-inset-top, 0px));
+    padding-bottom: calc(var(--mb-toolbar-h) + max(0.6rem, env(safe-area-inset-bottom, 0px)));
+  }
+  body.book-view .mb-stage {
+    padding-bottom: calc(var(--mb-toolbar-h) + max(0.6rem, env(safe-area-inset-bottom, 0px)) + var(--audio-bar-h, 0px));
+  }
+  html body.book-view #audioPlayerBar {
+    bottom: calc(var(--mb-toolbar-h) + max(0.85rem, env(safe-area-inset-bottom, 0px)));
+  }
+  html body.book-view.book-chrome-hidden #audioPlayerBar:not(.player-hidden) {
+    transform: translate(-50%, 220%);
+  }
+  .mb-toolbar-inner {
+    width: 100%;
+    justify-content: space-between;
+  }
+}
+
+/* ---------- Loading screen in the book view ---------- */
+html[data-view='book'] #appStartupSplash {
+  background:
+    radial-gradient(ellipse 60% 50% at 50% 45%, rgba(255, 214, 150, 0.14), transparent 70%),
+    radial-gradient(ellipse at 50% 40%, #183f30, #071b14 70%);
+}
+html[data-view='book'] #appStartupSplash .app-splash__logo {
+  display: none;
+}
+html[data-view='book'] .app-splash__medallion {
+  width: 9.5rem;
+  height: 9.5rem;
+  margin: 0 auto 1.2rem;
+  background:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23f8e7a8'/%3E%3Cstop offset='.45' stop-color='%23c9a14f'/%3E%3Cstop offset='.7' stop-color='%23f0d78f'/%3E%3Cstop offset='1' stop-color='%238a6526'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke='url(%23g)'%3E%3Cpath stroke-width='2.5' d='M100 8 L118 56 L168 32 L144 82 L192 100 L144 118 L168 168 L118 144 L100 192 L82 144 L32 168 L56 118 L8 100 L56 82 L32 32 L82 56 Z'/%3E%3Ccircle cx='100' cy='100' r='52' stroke-width='2'/%3E%3Ccircle cx='100' cy='100' r='45' stroke-width='.8'/%3E%3C/g%3E%3C/svg%3E") center / contain no-repeat;
+  animation: mb-splash-turn 9s linear infinite;
+  filter: drop-shadow(0 6px 16px rgba(0, 0, 0, 0.5));
+}
+html[data-view='book'] #appStartupSplash .app-splash__title-ar {
+  margin-top: -8.6rem;
+  margin-bottom: 4.8rem;
+  font-size: 1.5rem;
+  color: #ecd49a;
+  position: relative;
+}
+html[data-view='book'] #appStartupSplash .app-splash__title {
+  color: #efe2c2;
+  letter-spacing: 0.3em;
+  text-transform: uppercase;
+  font-size: 0.75rem;
+}
+html[data-view='book'] #appStartupSplash .app-splash__status {
+  color: rgba(236, 212, 154, 0.75);
+}
+html[data-view='book'] #appStartupSplash .app-splash__spinner {
+  border-color: rgba(201, 164, 92, 0.25);
+  border-top-color: #e3c27a;
+}
+@keyframes mb-splash-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-view='book'] .app-splash__medallion {
+    animation: none;
+  }
+}
+
+/* Autoplay prompt (shown when the browser blocks recitation) in the book's style */
+html body.book-view #tapToPlayOverlay {
+  left: 50%;
+  right: auto;
+  width: min(24rem, calc(100vw - 1.5rem));
+  transform: translateX(-50%);
+  padding: 0;
+  bottom: calc(var(--audio-bar-h, 0px) + 1.2rem);
+}
+html body.book-view #btnTapToPlayOverlay {
+  border-radius: 999px;
+  padding: 0.85rem 1rem;
+  background: linear-gradient(180deg, #e3c27a, #b38a3e);
+  color: #0b2a1f;
+  border: 1px solid rgba(255, 240, 200, 0.5);
+}
+@media (max-width: 640px) {
+  html body.book-view #tapToPlayOverlay {
+    bottom: calc(var(--mb-toolbar-h) + var(--audio-bar-h, 0px) + 1.4rem);
+  }
 }

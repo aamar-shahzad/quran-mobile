@@ -12,6 +12,7 @@
  */
 import { writeFile, readFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
+import { runInNewContext } from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
@@ -108,6 +109,47 @@ async function main() {
     }
   }
   if (Object.keys(surahStart).length !== 114) errors.push(`surah starts ${Object.keys(surahStart).length}`);
+
+  // Run the book's own row builder over every page: each surah gets exactly one banner, placed right
+  // before its first verse (same page or the end of the previous page), followed by a Bismillah line
+  // except for Al-Fatiha (where it is verse 1) and At-Tawbah (which has none). No unexplained blank lines.
+  const sandbox = { window: {}, document: {} };
+  runInNewContext(await readFile(join(ROOT, 'assets', 'book', 'book-render.js'), 'utf8'), sandbox);
+  const { buildRows } = sandbox.window.MushafBookRender;
+  const flat = [];
+  for (const { page, verses } of results) {
+    const rows = buildRows(page, verses.map((v) => ({ verse_key: v.verse_key, words: v.words.map((w) => ({ line_number: w.line_number })) })));
+    for (const r of rows) {
+      if (r.type === 'words') {
+        const first = r.items[0].verse.verse_key;
+        flat.push({ type: 'words', page, key: first });
+      } else flat.push({ type: r.type, page, surah: r.surah });
+    }
+  }
+  const banners = flat.filter((r) => r.type === 'surah');
+  if (banners.length !== 114) errors.push(`surah banners: ${banners.length}, expected 114`);
+  const bism = flat.filter((r) => r.type === 'bismillah').length;
+  if (bism !== 112) errors.push(`bismillah lines: ${bism}, expected 112`);
+  const blanks = flat.filter((r) => r.type === 'blank');
+  if (blanks.length) errors.push(`blank lines on pages ${blanks.map((b) => b.page).join(', ')}`);
+  flat.forEach((r, i) => {
+    if (r.type !== 'surah') return;
+    const after = flat[i + 1];
+    const wantBism = r.surah !== 1 && r.surah !== 9;
+    const firstWords = wantBism ? flat[i + 2] : after;
+    if (wantBism && after?.type !== 'bismillah') errors.push(`surah ${r.surah}: no Bismillah after its banner (page ${r.page})`);
+    if (!firstWords || firstWords.type !== 'words' || !String(firstWords.key).startsWith(`${r.surah}:`)) {
+      errors.push(`surah ${r.surah}: banner on page ${r.page} is not followed by its first verse`);
+    }
+  });
+  flat.forEach((r, i) => {
+    if (r.type === 'bismillah' && flat[i - 1]?.type !== 'surah') errors.push(`stray Bismillah on page ${r.page}`);
+  });
+
+  // Bismillah line text: verse 1:1 as Quran.com sends it (the book shows this exact string).
+  const v11 = await fetchJson('https://api.quran.com/api/v4/verses/by_key/1:1?fields=text_uthmani');
+  const bismillah = v11.verse?.text_uthmani;
+  if (!bismillah) errors.push('could not read 1:1 text_uthmani');
   if (Object.keys(juzStart).length !== 30) errors.push(`juz starts ${Object.keys(juzStart).length}`);
 
   if (errors.length) {
@@ -121,6 +163,7 @@ async function main() {
     pages,
     surahStart,
     juzStart,
+    bismillah,
   };
   const json = JSON.stringify(out) + '\n';
   if (process.argv.includes('--check')) {
@@ -131,12 +174,12 @@ async function main() {
       console.error('assets/book/madani-index.json differs from the API. Re-run without --check.');
       process.exit(1);
     }
-    console.log('OK: 6236 verses in order on 604 pages, 114 surahs, 30 juz; index matches the API.');
+    console.log('OK: 6236 verses in order on 604 pages, 114 surahs, 30 juz, 114 banners, 112 Bismillah lines; index matches the API.');
     return;
   }
   await mkdir(dirname(OUT), { recursive: true });
   await writeFile(OUT, json);
-  console.log(`OK: 6236 verses in order on 604 pages, 114 surahs, 30 juz. Wrote ${OUT}`);
+  console.log(`OK: 6236 verses in order on 604 pages, 114 surahs, 30 juz, 114 banners, 112 Bismillah lines. Wrote ${OUT}`);
 }
 
 main().catch((err) => {

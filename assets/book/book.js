@@ -116,7 +116,7 @@
     const translation = buildTranslationDrawer();
     root.append(toolbar, stage, menu, overflow, scrim, contents, translation, live);
 
-    Object.assign(S.els, { root, stage, book, pages, slotRight, slotLeft, live, scrim, contents, translation, menu, overflow });
+    Object.assign(S.els, { root, stage, book, pages, slotRight, slotLeft, live, scrim, contents, translation, menu, overflow, toolbar });
     S.root = root;
     document.body.append(root);
   }
@@ -218,7 +218,8 @@
     syncToolbar();
     menu.hidden = false;
     const r = anchor.getBoundingClientRect();
-    menu.style.top = `${r.bottom + 8}px`;
+    const below = r.bottom + 8 + menu.offsetHeight < window.innerHeight;
+    menu.style.top = `${below ? r.bottom + 8 : r.top - menu.offsetHeight - 8}px`;
     menu.style.left = `${Math.max(8, window.innerWidth - menu.offsetWidth - 8)}px`;
     menu.querySelector('.mb-btn')?.focus({ preventScroll: true });
   }
@@ -275,6 +276,54 @@
     ]);
   }
 
+  // ---------- auto-hiding controls ----------
+  const CHROME_IDLE_MS = 3000;
+
+  function chromePinned() {
+    const { toolbar, overflow } = S.els;
+    const bar = document.getElementById('audioPlayerBar');
+    return (
+      !!S.drawer ||
+      !!S.menuKey ||
+      (overflow && !overflow.hidden) ||
+      toolbar.matches(':hover') ||
+      toolbar.contains(document.activeElement) ||
+      (bar && (bar.matches(':hover') || bar.contains(document.activeElement))) ||
+      hostModalOpen() ||
+      S.root.classList.contains('is-closed')
+    );
+  }
+
+  function scheduleHide(ms = CHROME_IDLE_MS) {
+    clearTimeout(S.hideTimer);
+    S.hideTimer = setTimeout(hideChrome, ms);
+  }
+
+  function showChrome() {
+    S.root.classList.remove('is-immersive');
+    document.body.classList.remove('book-chrome-hidden');
+    scheduleHide();
+  }
+
+  function hideChrome() {
+    if (!isActive()) return;
+    if (chromePinned()) {
+      scheduleHide();
+      return;
+    }
+    S.root.classList.add('is-immersive');
+    document.body.classList.add('book-chrome-hidden');
+  }
+
+  function toggleChrome() {
+    if (S.root.classList.contains('is-immersive')) showChrome();
+    else {
+      clearTimeout(S.hideTimer);
+      S.root.classList.add('is-immersive');
+      document.body.classList.add('book-chrome-hidden');
+    }
+  }
+
   // ---------- closed cover ----------
   function starPath(cx, cy, points, R, r, rot = -Math.PI / 2) {
     let d = '';
@@ -286,52 +335,87 @@
     return `${d}Z`;
   }
 
-  /** Front board of a hardcover mushaf: leather, gold-tooled frame, corner pieces, central shamsa. */
+  /**
+   * Front board of a hardcover mushaf, lit like a real object: leather grain is a bump map lit by a
+   * distant light; gold tooling is debossed and catches a specular highlight.
+   */
   function coverSvg() {
     const W = 600;
     const H = 860;
     const cx = W / 2;
     const cy = H / 2;
     const corner = (x, y, sx, sy) =>
-      `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M0 0 H120 Q80 22 64 64 Q22 80 0 120 Z" fill="url(#mbGold)" opacity=".9"/><path d="M14 14 H86 Q60 30 50 50 Q30 60 14 86 Z" fill="#0b3326"/><path d="${starPath(36, 36, 8, 16, 7)}" fill="url(#mbGold)"/></g>`;
+      `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M0 0 H124 Q84 24 66 66 Q24 84 0 124 Z"/><path d="${starPath(38, 38, 8, 17, 7.5)}" fill="#0c3527"/><circle cx="38" cy="38" r="4"/></g>`;
+    const cornerHoles = (x, y, sx, sy) =>
+      `<g transform="translate(${x} ${y}) scale(${sx} ${sy})"><path d="M14 14 H88 Q62 30 52 52 Q30 62 14 88 Z"/></g>`;
     return `
 <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
   <defs>
     <linearGradient id="mbGold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f8e7a8"/><stop offset=".35" stop-color="#d9b566"/>
-      <stop offset=".6" stop-color="#a77d33"/><stop offset=".8" stop-color="#e9cd84"/><stop offset="1" stop-color="#8a6526"/>
+      <stop offset="0" stop-color="#f3dc95"/><stop offset=".3" stop-color="#c99d4c"/>
+      <stop offset=".55" stop-color="#8f6a2c"/><stop offset=".78" stop-color="#e2c27a"/><stop offset="1" stop-color="#7a5a22"/>
     </linearGradient>
-    <radialGradient id="mbLeather" cx=".45" cy=".4" r=".8">
-      <stop offset="0" stop-color="#1d6049"/><stop offset=".55" stop-color="#0f3d2e"/><stop offset="1" stop-color="#05201a"/>
+    <radialGradient id="mbLeather" cx=".42" cy=".36" r=".85">
+      <stop offset="0" stop-color="#1c5a44"/><stop offset=".5" stop-color="#0f3d2e"/><stop offset="1" stop-color="#041a13"/>
     </radialGradient>
-    <pattern id="mbLattice" width="40" height="40" patternUnits="userSpaceOnUse">
-      <path d="${starPath(20, 20, 8, 15, 8.5)}" fill="none" stroke="url(#mbGold)" stroke-width="1.3"/>
-      <circle cx="20" cy="20" r="3" fill="url(#mbGold)"/>
-      <path d="M0 0 L6 0 L0 6Z M40 0 L34 0 L40 6Z M0 40 L6 40 L0 34Z M40 40 L34 40 L40 34Z" fill="url(#mbGold)" opacity=".8"/>
-    </pattern>
-    <filter id="mbEmboss" x="-5%" y="-5%" width="110%" height="110%">
-      <feDropShadow dx="0" dy="1.4" stdDeviation=".8" flood-color="#000" flood-opacity=".65"/>
-      <feDropShadow dx="0" dy="-.6" stdDeviation=".3" flood-color="#fff3c4" flood-opacity=".35"/>
+    <filter id="mbGrain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="4" seed="11" result="noise"/>
+      <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="2" seed="4" result="wrinkle"/>
+      <feComposite in="noise" in2="wrinkle" operator="arithmetic" k1="0" k2="0.75" k3="0.6" k4="0" result="bump"/>
+      <feDiffuseLighting in="bump" surfaceScale="2.4" diffuseConstant="1.05" lighting-color="#ffffff" result="lit">
+        <feDistantLight azimuth="225" elevation="52"/>
+      </feDiffuseLighting>
+      <feComposite in="SourceGraphic" in2="lit" operator="arithmetic" k1="1.32" k2="0" k3="0" k4="-0.02"/>
     </filter>
+    <filter id="mbTooling" x="-4%" y="-4%" width="108%" height="108%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.6" result="soft"/>
+      <feSpecularLighting in="soft" surfaceScale="4" specularConstant="1.15" specularExponent="22" lighting-color="#fff4d2" result="spec">
+        <fePointLight x="120" y="-260" z="420"/>
+      </feSpecularLighting>
+      <feComposite in="spec" in2="SourceAlpha" operator="in" result="shine"/>
+      <feComposite in="SourceGraphic" in2="shine" operator="arithmetic" k1="0" k2="1" k3="0.85" k4="0" result="gold"/>
+      <feOffset in="SourceAlpha" dx="0" dy="-1.2" result="up"/>
+      <feComposite in="SourceAlpha" in2="up" operator="out" result="rim"/>
+      <feFlood flood-color="#000" flood-opacity=".55"/>
+      <feComposite in2="rim" operator="in" result="deboss"/>
+      <feMerge><feMergeNode in="gold"/><feMergeNode in="deboss"/></feMerge>
+    </filter>
+    <pattern id="mbLattice" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="${starPath(20, 20, 8, 14.5, 8)}" fill="none" stroke="#d6b064" stroke-width="1.5"/>
+      <circle cx="20" cy="20" r="2.6" fill="#e6c77e"/>
+    </pattern>
+    <mask id="mbBand">
+      <rect width="${W}" height="${H}" fill="#000"/>
+      <rect x="42" y="42" width="${W - 84}" height="${H - 84}" fill="#fff"/>
+      <rect x="70" y="70" width="${W - 140}" height="${H - 140}" fill="#000"/>
+    </mask>
   </defs>
-  <rect width="${W}" height="${H}" fill="url(#mbLeather)"/>
-  <g filter="url(#mbEmboss)">
-    <rect x="22" y="22" width="${W - 44}" height="${H - 44}" fill="none" stroke="url(#mbGold)" stroke-width="3"/>
-    <rect x="32" y="32" width="${W - 64}" height="${H - 64}" fill="none" stroke="url(#mbGold)" stroke-width="1"/>
-    <rect x="40" y="40" width="${W - 80}" height="${H - 80}" fill="url(#mbLattice)" opacity=".55"/>
-    <rect x="72" y="72" width="${W - 144}" height="${H - 144}" fill="url(#mbLeather)" stroke="url(#mbGold)" stroke-width="2.4"/>
-    <rect x="80" y="80" width="${W - 160}" height="${H - 160}" fill="none" stroke="url(#mbGold)" stroke-width=".8"/>
+  <rect width="${W}" height="${H}" fill="url(#mbLeather)" filter="url(#mbGrain)"/>
+  <!-- blind-tooled (debossed) inner panel and medallion ground -->
+  <g fill="#000" opacity=".22">
+    <rect x="78" y="78" width="${W - 156}" height="${H - 156}" rx="2"/>
+  </g>
+  <g fill="#000" opacity=".28">
+    <path d="${starPath(cx, cy, 16, 172, 138)}"/>
+    ${cornerHoles(82, 82, 1, 1)}${cornerHoles(W - 82, 82, -1, 1)}${cornerHoles(82, H - 82, 1, -1)}${cornerHoles(W - 82, H - 82, -1, -1)}
+  </g>
+  <!-- gold tooling -->
+  <g fill="url(#mbGold)" stroke="none" filter="url(#mbTooling)">
+    <rect x="24" y="24" width="${W - 48}" height="${H - 48}" fill="none" stroke="url(#mbGold)" stroke-width="3.2"/>
+    <rect x="34" y="34" width="${W - 68}" height="${H - 68}" fill="none" stroke="url(#mbGold)" stroke-width="1.1"/>
+    <rect width="${W}" height="${H}" fill="url(#mbLattice)" mask="url(#mbBand)" opacity=".95"/>
+    <rect x="72" y="72" width="${W - 144}" height="${H - 144}" fill="none" stroke="url(#mbGold)" stroke-width="2.6"/>
+    <rect x="80" y="80" width="${W - 160}" height="${H - 160}" fill="none" stroke="url(#mbGold)" stroke-width=".9"/>
     ${corner(80, 80, 1, 1)}${corner(W - 80, 80, -1, 1)}${corner(80, H - 80, 1, -1)}${corner(W - 80, H - 80, -1, -1)}
-    <path d="${starPath(cx, cy, 16, 172, 138)}" fill="#0b3326" stroke="url(#mbGold)" stroke-width="3"/>
-    <path d="${starPath(cx, cy, 16, 158, 128)}" fill="none" stroke="url(#mbGold)" stroke-width="1"/>
-    <path d="${starPath(cx, cy, 8, 132, 104, -Math.PI / 2 + Math.PI / 8)}" fill="url(#mbLattice)" opacity=".35"/>
-    <circle cx="${cx}" cy="${cy}" r="104" fill="#0d3a2b" stroke="url(#mbGold)" stroke-width="2.4"/>
-    <circle cx="${cx}" cy="${cy}" r="96" fill="none" stroke="url(#mbGold)" stroke-width=".8"/>
-    <g fill="url(#mbGold)">
-      <ellipse cx="${cx}" cy="${cy - 236}" rx="22" ry="34"/><ellipse cx="${cx}" cy="${cy + 236}" rx="22" ry="34"/>
-      <path d="${starPath(cx, cy - 236, 8, 12, 5)}" fill="#0b3326"/><path d="${starPath(cx, cy + 236, 8, 12, 5)}" fill="#0b3326"/>
-    </g>
-    <text x="${cx}" y="${cy + 4}" text-anchor="middle" dominant-baseline="middle" fill="url(#mbGold)" font-family="Amiri, 'UthmanicHafs', serif" font-weight="700" font-size="46" textLength="168" lengthAdjust="spacingAndGlyphs" direction="rtl">القرآن الكريم</text>
+    <path d="${starPath(cx, cy, 16, 172, 138)}" fill="none" stroke="url(#mbGold)" stroke-width="3.2"/>
+    <path d="${starPath(cx, cy, 16, 157, 127)}" fill="none" stroke="url(#mbGold)" stroke-width="1"/>
+    <circle cx="${cx}" cy="${cy}" r="104" fill="none" stroke="url(#mbGold)" stroke-width="2.6"/>
+    <circle cx="${cx}" cy="${cy}" r="96" fill="none" stroke="url(#mbGold)" stroke-width=".9"/>
+    <ellipse cx="${cx}" cy="${cy - 238}" rx="22" ry="34"/><ellipse cx="${cx}" cy="${cy + 238}" rx="22" ry="34"/>
+    <text x="${cx}" y="${cy + 4}" text-anchor="middle" dominant-baseline="middle" font-family="Amiri, 'UthmanicHafs', serif" font-weight="700" font-size="46" textLength="168" lengthAdjust="spacingAndGlyphs" direction="rtl">القرآن الكريم</text>
+  </g>
+  <g fill="#0c3527">
+    <path d="${starPath(cx, cy - 238, 8, 12, 5)}"/><path d="${starPath(cx, cy + 238, 8, 12, 5)}"/>
   </g>
 </svg>`;
   }
@@ -355,6 +439,8 @@
       const saved = parseInt(localStorage.getItem(STORAGE_PAGE) || '0', 10);
       hint.textContent = saved > 2 ? `Tap to open · continue at page ${saved}` : 'Tap to open';
       S.root.classList.add('is-closed');
+      S.els.book.inert = true;
+      S.els.toolbar.inert = true;
       stage.append(closed);
       let opened = false;
       const open = async () => {
@@ -376,7 +462,10 @@
           S.root.classList.remove('is-closed');
         }
         closed.remove();
+        S.els.book.inert = false;
+        S.els.toolbar.inert = false;
         S.els.pages.focus({ preventScroll: true });
+        showChrome();
         resolve();
       };
       closed.addEventListener('click', open);
@@ -393,21 +482,22 @@
   // ---------- sizing ----------
   function computeLayout() {
     const { stage, root, book } = S.els;
-    const W = stage.clientWidth;
     const cs = getComputedStyle(stage);
+    const W = stage.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     const H = stage.clientHeight - (parseFloat(cs.paddingBottom) || 0) - (parseFloat(cs.paddingTop) || 0);
     if (!W || !H) return false;
-    const spreadAspect = 0.66; // one page, width / height
+    const spreadAspect = 0.66; // one page, width / height (a printed mushaf page)
     const wantSpread = (W >= 900 && W / H >= 1.02) || (W >= 700 && W / H >= 1.25);
     const layout = wantSpread ? 'spread' : 'single';
     let pageW;
     let pageH;
     if (layout === 'spread') {
-      pageH = Math.min(H * 0.9, (W * 0.9) / (2 * spreadAspect));
-      pageW = pageH * spreadAspect;
+      // Fill the height; let pages grow a little wider than print on wide screens (up to 0.74).
+      pageH = Math.min(H * 0.86, (W * 0.94) / (2 * 0.6));
+      pageW = Math.min((W * 0.94) / 2, pageH * 0.74, Math.max(pageH * spreadAspect, (W * 0.94) / 2));
     } else {
-      pageW = Math.min(W * 0.92, H * 0.95 * 0.7);
-      pageH = Math.min(H * 0.95, pageW / 0.56);
+      pageW = Math.min(W * 0.9, H * 0.9 * 0.72);
+      pageH = Math.min(H * 0.92, pageW / 0.55);
     }
     pageW = Math.floor(pageW);
     pageH = Math.floor(pageH);
@@ -444,6 +534,19 @@
     book.style.setProperty('--edge-l', `${Math.max(2, Math.round(maxEdge * (1 - read)))}px`);
   }
 
+  /** After the docked panel opens or closes (wide screens), resize the book once its width settles. */
+  function relayoutSoon() {
+    clearTimeout(S.relayoutTimer);
+    S.relayoutTimer = setTimeout(() => {
+      if (!isActive()) return;
+      const changed = computeLayout();
+      if (changed) {
+        S.page = normalize(S.page);
+        renderCurrent();
+      } else refit();
+    }, 340);
+  }
+
   // ---------- page rendering ----------
   function paperPlaceholder(page) {
     const paper = h('div', { class: 'mb-paper mb-paper--loading', 'data-page': page });
@@ -467,9 +570,9 @@
 
   async function buildPaper(page) {
     if (page < 1 || page > PAGE_COUNT) return blankPaper();
-    const { verses, fontReady } = await Data.loadRenderablePage(page);
+    const [{ verses, fontReady }, idx] = await Promise.all([Data.loadRenderablePage(page), Data.loadIndex()]);
     S.pageKeys.set(page, verses.map((v) => v.verse_key));
-    return Render.buildPage(page, verses, { host: S.host, fontReady });
+    return Render.buildPage(page, verses, { host: S.host, fontReady, bismillah: idx.bismillah });
   }
 
   function placePaper(container, paper) {
@@ -718,8 +821,8 @@
     const keys = visiblePages().flatMap((p) => S.pageKeys.get(p) || []);
     const firstKey = keys[0];
     if (firstKey) {
-      const { surah } = Data.parseKey(firstKey);
-      S.host.setPosition({ surah, page: S.page });
+      const { surah, ayah } = Data.parseKey(firstKey);
+      S.host.setPosition({ surah, ayah, page: S.page });
     }
     const vp = visiblePages();
     S.els.live.textContent = vp.length > 1 ? `Pages ${vp[0]} and ${vp[1]}` : `Page ${vp[0]}`;
@@ -915,6 +1018,8 @@
     target.setAttribute('aria-hidden', 'false');
     target.inert = false;
     S.els.scrim.classList.add('is-open');
+    S.root.classList.add('has-drawer');
+    relayoutSoon();
     if (name === 'contents') showContentsTab(tab || S.contentsTab);
     else {
       fillTranslationOptions();
@@ -935,6 +1040,8 @@
       d.inert = true;
     }
     S.els.scrim.classList.remove('is-open');
+    S.root.classList.remove('has-drawer');
+    relayoutSoon();
     S.drawer = null;
     syncToolbar();
     (S.lastFocus && document.contains(S.lastFocus) ? S.lastFocus : S.els.pages).focus({ preventScroll: true });
@@ -1219,12 +1326,26 @@
     pages.addEventListener('pointerdown', (ev) => {
       if (ev.button !== 0 || S.busy) return;
       const pt = toPages(ev);
-      S.pointer = { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, pt, dir: cornerDir(pt), drag: null };
+      const p = { x: ev.clientX, y: ev.clientY, t: performance.now(), id: ev.pointerId, pt, dir: cornerDir(pt), drag: null };
+      S.pointer = p;
+      // Long press on a verse opens its menu anywhere on the page.
+      const word = ev.target.closest?.('.mb-w');
+      if (word) {
+        p.longTimer = setTimeout(() => {
+          if (S.pointer !== p || p.drag) return;
+          p.long = true;
+          select(word.dataset.v);
+          showMenu(word.dataset.v, word);
+          showChrome();
+          navigator.vibrate?.(8);
+        }, 480);
+      }
     });
     pages.addEventListener('pointermove', (ev) => {
       const p = S.pointer;
       if (!p || p.id !== ev.pointerId || !p.dir) return;
       const dx = ev.clientX - p.x;
+      if (Math.abs(dx) > 8 || Math.abs(ev.clientY - p.y) > 8) clearTimeout(p.longTimer);
       if (!p.drag && Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(ev.clientY - p.y)) {
         hideMenu();
         try {
@@ -1288,6 +1409,7 @@
 
     pages.addEventListener('pointercancel', () => {
       const p = S.pointer;
+      if (p) clearTimeout(p.longTimer);
       S.pointer = null;
       if (p?.drag) {
         p.drag.released = true;
@@ -1298,6 +1420,8 @@
       const p = S.pointer;
       S.pointer = null;
       if (!p || p.id !== ev.pointerId) return;
+      clearTimeout(p.longTimer);
+      if (p.long) return;
       const dx = ev.clientX - p.x;
       const dy = ev.clientY - p.y;
       const dt = performance.now() - p.t;
@@ -1313,8 +1437,16 @@
         return;
       }
       if (Math.abs(dx) > 10 || Math.abs(dy) > 10) return;
+      const rel = p.pt.x / pages.offsetWidth;
+      // Phones: the outer quarter on each side always turns, even over text (as in e-book readers).
+      if (S.layout === 'single' && (rel < 0.25 || rel > 0.75)) {
+        if (S.menuKey) hideMenu();
+        turn(rel < 0.25 ? 1 : -1);
+        return;
+      }
       const word = ev.target.closest?.('.mb-w');
       if (word) {
+        showChrome();
         const key = word.dataset.v;
         if (S.menuKey === key) {
           hideMenu();
@@ -1328,9 +1460,9 @@
         hideMenu();
         return;
       }
-      const rel = p.pt.x / pages.offsetWidth;
-      if (S.layout === 'single' && rel > 0.3 && rel < 0.7) {
-        S.root.classList.toggle('is-immersive');
+      const middle = S.layout === 'single' ? rel > 0.3 && rel < 0.7 : rel > 0.42 && rel < 0.58;
+      if (middle) {
+        toggleChrome();
         return;
       }
       // Left side = forward, right side = back.
@@ -1382,6 +1514,20 @@
       hideMenu();
     });
 
+    let lastMove = 0;
+    document.addEventListener('pointermove', (ev) => {
+      if (!isActive() || ev.pointerType !== 'mouse') return;
+      const now = performance.now();
+      if (now - lastMove < 120) return;
+      lastMove = now;
+      showChrome();
+    });
+    S.els.toolbar.addEventListener('focusin', showChrome);
+    document.getElementById('audioPlayerBar')?.addEventListener('focusin', showChrome);
+    document.addEventListener('keydown', (ev) => {
+      if (isActive() && ev.key === 'Tab') showChrome();
+    });
+
     let resizeTimer = null;
     const onResize = () => {
       clearTimeout(resizeTimer);
@@ -1411,7 +1557,7 @@
   }
 
   function isActive() {
-    return !!S.started && document.body.classList.contains('book-view');
+    return !!S.started && document.body.classList.contains('book-view') && !S.root.classList.contains('is-closed');
   }
 
   // ---------- host callbacks ----------
@@ -1479,6 +1625,7 @@
     const rendering = renderCurrent();
     // The cover waits for a tap; start() must not wait for it (the splash screen hides after start()).
     if (opts.showCover) showCover();
+    else showChrome();
     await rendering;
   }
 
@@ -1499,6 +1646,7 @@
     setPlaying,
     refreshBookmarks,
     onTranslationChange: () => S.drawer === 'translation' && renderTranslation(),
+    showChrome: () => S.started && showChrome(),
     cacheSurahOffline,
     get page() {
       return S.page;

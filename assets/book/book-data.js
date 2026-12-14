@@ -11,7 +11,7 @@
  */
 (function () {
   const PAGE_COUNT = 604;
-  const INDEX_URL = 'assets/book/madani-index.json?v=1';
+  const INDEX_URL = 'assets/book/madani-index.json?v=2';
   const PAGE_FONT_URL = (p) => `https://verses.quran.foundation/fonts/quran/hafs/v2/woff2/p${p}.woff2`;
   const FETCH_TIMEOUT_MS = 15000;
   const MEMORY_PAGES_MAX = 24;

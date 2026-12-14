@@ -8,6 +8,14 @@
   <script>
     /* Platform + color theme before first paint */
     (function () {
+      try {
+        var v = new URLSearchParams(location.search).get('view') || localStorage.getItem('quran_view_mode');
+        document.documentElement.setAttribute('data-view', v === 'scroll' ? 'scroll' : 'book');
+      } catch (e) {
+        document.documentElement.setAttribute('data-view', 'book');
+      }
+    })();
+    (function () {
       var ua = navigator.userAgent || '';
       var isIos = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       var platform = isIos ? 'ios' : /Android/i.test(ua) ? 'android' : 'desktop';
@@ -2235,6 +2243,7 @@
 
   <div id="appStartupSplash" role="status" aria-live="polite" aria-busy="true" aria-label="Loading Quran app">
     <div class="app-splash__inner">
+      <div class="app-splash__medallion" aria-hidden="true"></div>
       <img class="app-splash__logo" src="icons/apple-touch-icon.png" width="88" height="88" alt="">
       <p class="app-splash__title-ar" dir="rtl" lang="ar">الْقُرْآنُ الْكَرِيمُ</p>
       <p class="app-splash__title">Quran</p>
@@ -3452,6 +3461,7 @@
       const ctx = { surah: state.currentSurahNum };
       if (isBookView() && window.MushafBook?.page) {
         ctx.bookPage = window.MushafBook.page;
+        if (state.bookFirstAyah) ctx.ayah = state.bookFirstAyah;
       }
       if (isMushafPageScript(state.currentScriptKey)) {
         ctx.mushafPage = state.currentMushafPage;
@@ -3682,9 +3692,10 @@
         const sel = document.getElementById('translationSelect');
         if (sel) sel.value = state.currentTranslationKey;
       },
-      setPosition: ({ surah }) => {
+      setPosition: ({ surah, ayah }) => {
         if (!Number.isFinite(surah)) return;
         state.currentSurahNum = surah;
+        state.bookFirstAyah = ayah || null;
         if (surahSelect && surahSelect.value !== String(surah)) surahSelect.value = String(surah);
       },
     };
@@ -4463,13 +4474,18 @@
     }
 
     function updateTafsirSheetToolbar(surahNum, ayahNum) {
-      const len = state.currentSurahData?.ayahs?.length ?? 0;
+      const len =
+        state.surahs.find((s) => s.number === surahNum)?.numberOfAyahs ??
+        (state.currentSurahData?.number === surahNum ? state.currentSurahData.ayahs?.length : 0) ??
+        0;
       const label = document.getElementById('tafsirSheetAyahLabel');
-      if (label) label.textContent = `Ayah ${ayahNum}`;
+      const book = isBookView();
+      if (label) label.textContent = book ? `${surahEnglishName(surahNum)} · Ayah ${ayahNum}` : `Ayah ${ayahNum}`;
       const prev = document.getElementById('tafsirSheetPrev');
       const next = document.getElementById('tafsirSheetNext');
-      if (prev) prev.disabled = ayahNum <= 1;
-      if (next) next.disabled = !len || ayahNum >= len;
+      // In the book, previous/next continue into the neighbouring surah.
+      if (prev) prev.disabled = book ? surahNum <= 1 && ayahNum <= 1 : ayahNum <= 1;
+      if (next) next.disabled = book ? !len || (surahNum >= 114 && ayahNum >= len) : !len || ayahNum >= len;
       if (prev) {
         prev.onclick = () => navigateTafsirView(surahNum, ayahNum, -1);
       }
@@ -7719,7 +7735,7 @@
       }
       modalFocusTrap?.();
       document.getElementById(id)?.classList.add('hidden');
-      if (!document.querySelector('[id$="Modal"]:not(.hidden)')) {
+      if (!document.querySelector('[role="dialog"][id$="Modal"]:not(.hidden)')) {
         setReaderChromeInert(false);
       }
       if (state.modalReturnFocus?.focus) state.modalReturnFocus.focus();
@@ -7727,7 +7743,7 @@
 
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
-      const openModals = [...document.querySelectorAll('[id$="Modal"]:not(.hidden)')];
+      const openModals = [...document.querySelectorAll('[role="dialog"][id$="Modal"]:not(.hidden)')];
       if (!openModals.length) return;
       closeAppModal(openModals[openModals.length - 1].id);
     });

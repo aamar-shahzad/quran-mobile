@@ -6,9 +6,8 @@
 (function () {
   const Data = () => window.MushafBookData;
 
-  // Bismillah as Quran.com returns verse 1:1 (text_uthmani). Used for the line above each surah
-  // except Al-Fatiha (where it is ayah 1) and At-Tawbah (which has none).
-  const BISMILLAH_UTHMANI = 'بِسْمِ ٱللَّهِ ٱلرَّحْمَـٰنِ ٱلرَّحِيمِ';
+  // The Bismillah line above each surah (except Al-Fatiha, where it is ayah 1, and At-Tawbah, which has
+  // none) shows verse 1:1 text_uthmani exactly as Quran.com returns it; the index script stores it.
   const SURAHS_WITHOUT_BISMILLAH_LINE = new Set([1, 9]);
 
   const AR_DIGITS = '٠١٢٣٤٥٦٧٨٩';
@@ -109,9 +108,9 @@
     return row;
   }
 
-  function bismillahRow() {
+  function bismillahRow(text) {
     const row = el('div', 'mb-line mb-line--bismillah', { lang: 'ar' });
-    row.textContent = BISMILLAH_UTHMANI;
+    row.textContent = text || '';
     return row;
   }
 
@@ -177,7 +176,7 @@
     for (const row of buildRows(page, verses)) {
       if (row.type === 'words') lines.append(wordsRow(row, fontReady));
       else if (row.type === 'surah') lines.append(surahBanner(host, row.surah));
-      else if (row.type === 'bismillah') lines.append(bismillahRow());
+      else if (row.type === 'bismillah') lines.append(bismillahRow(opts.bismillah));
       else lines.append(el('div', 'mb-line mb-line--blank', { 'aria-hidden': 'true' }));
     }
     lines.style.setProperty('--rows', String(lines.children.length));
@@ -205,8 +204,10 @@
     if (!lines) return;
     const rows = lines.children.length || 15;
     const frame = lines.parentElement;
-    const W = frame.clientWidth;
-    const H = frame.clientHeight;
+    const fcs = getComputedStyle(frame);
+    // Content box of the frame (clientWidth includes the frame padding).
+    const W = frame.clientWidth - (parseFloat(fcs.paddingLeft) || 0) - (parseFloat(fcs.paddingRight) || 0);
+    const H = frame.clientHeight - (parseFloat(fcs.paddingTop) || 0) - (parseFloat(fcs.paddingBottom) || 0);
     if (!W || !H) return;
     const opening = paper.classList.contains('mb-paper--opening');
     const rowH = opening ? Math.min(H / rows, (H / 15) * 1.25) : H / rows;
@@ -219,7 +220,7 @@
     const widths = wordLines.map((l) => l.offsetWidth);
     lines.classList.remove('is-measuring');
     const maxW = Math.max(1, ...widths);
-    const usableW = W * (opening ? 0.66 : 0.955);
+    const usableW = W * (opening ? 0.88 : 0.99);
     const heightFactor = lines.classList.contains('mb-lines--fallback') ? 1.9 : 1.62;
     const fsW = (REF * usableW) / maxW;
     const fsH = rowH / heightFactor;
@@ -235,5 +236,5 @@
     paper.dataset.fitted = `${W}x${H}`;
   }
 
-  window.MushafBookRender = { buildPage, fitPage, buildRows, toArabicDigits, BISMILLAH_UTHMANI };
+  window.MushafBookRender = { buildPage, fitPage, buildRows, toArabicDigits };
 })();

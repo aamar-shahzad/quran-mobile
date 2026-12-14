@@ -10,6 +10,11 @@ async function spread(page) {
   }));
 }
 
+/** Controls auto-hide while reading; bring them back before using the toolbar. */
+async function controls(page) {
+  await page.evaluate(() => window.MushafBook.showChrome());
+}
+
 async function waitForBook(page) {
   await page.waitForFunction(
     () =>
@@ -49,8 +54,10 @@ test('turns pages forward and back with keys, taps and the toolbar', async ({ pa
   await page.keyboard.press('ArrowRight');
   await expect.poll(async () => (await spread(page)).firstKey).toBe('2:6');
 
+  await controls(page);
   await page.getByRole('button', { name: 'Next page' }).click();
   await expect.poll(async () => (await spread(page)).page).toBe(5);
+  await controls(page);
   await page.getByRole('button', { name: 'Previous page' }).click();
   await expect.poll(async () => (await spread(page)).page).toBe(3);
 });
@@ -75,15 +82,18 @@ test('surah, juz and verse navigation land on the right page', async ({ page }) 
   await page.goto('/?page=1');
   await waitForBook(page);
 
+  await controls(page);
   await page.getByRole('button', { name: 'Contents: surahs, juz, pages' }).click();
   await page.getByRole('button', { name: /^18 Al-Kahf/ }).click();
   await expect.poll(async () => (await spread(page)).page).toBe(293);
 
+  await controls(page);
   await page.getByRole('button', { name: 'Contents: surahs, juz, pages' }).click();
   await page.getByRole('tab', { name: 'Juz' }).click();
   await page.getByRole('button', { name: 'Juz 30, page 582' }).click();
   await expect.poll(async () => (await spread(page)).slots).toEqual([581, 582]);
 
+  await controls(page);
   await page.getByRole('button', { name: 'Contents: surahs, juz, pages' }).click();
   await page.getByRole('tab', { name: 'Go to' }).click();
   await page.getByLabel('Surah and verse, like 2:255').fill('2:255');
@@ -124,6 +134,7 @@ test('verse menu plays audio, highlights the verse and saves a bookmark that sur
 test('translation drawer lists every verse on the spread', async ({ page }) => {
   await page.goto('/?page=3');
   await waitForBook(page);
+  await controls(page);
   await page.getByRole('button', { name: 'Translation' }).first().click();
   const items = page.locator('.mb-tr-item');
   await expect(items.first()).toBeVisible({ timeout: 30_000 });
@@ -131,6 +142,68 @@ test('translation drawer lists every verse on the spread', async ({ page }) => {
   expect(keys[0]).toBe('2:6');
   expect(keys.at(-1)).toBe('2:24');
   expect(keys).toHaveLength(19);
+});
+
+test('tafsir opens from a verse and steps into the next surah', async ({ page }) => {
+  await page.goto('/?page=1');
+  await waitForBook(page);
+  await page.locator('.mb-slot--right .mb-w[data-v="1:7"]').first().click();
+  await page.getByRole('menu', { name: 'Verse actions' }).getByRole('button', { name: 'Tafsir' }).click();
+  await expect(page.locator('#tafsirSheetModal')).not.toHaveClass(/hidden/);
+  await expect(page.locator('#tafsirSheetAyahLabel')).toHaveText('Al-Faatiha · Ayah 7');
+  await expect(page.locator('#tafsirSheetContent')).not.toBeEmpty({ timeout: 30_000 });
+  await page.locator('#tafsirSheetNext').click();
+  await expect(page.locator('#tafsirSheetAyahLabel')).toHaveText('Al-Baqara · Ayah 1');
+});
+
+test('search finds a verse and opens its page', async ({ page }) => {
+  await page.goto('/?page=1');
+  await waitForBook(page);
+  await controls(page);
+  await page.getByRole('button', { name: 'Search the Quran' }).click();
+  const box = page.getByLabel('Search the Quran').last();
+  await box.fill('Throne');
+  const hit = page.locator('.mb-drawer.is-open .mb-row').filter({ hasText: /^\d+:\d+/ }).first();
+  await expect(hit).toBeVisible({ timeout: 30_000 });
+  const key = (await hit.locator('b').innerText()).trim();
+  await hit.click();
+  const [s, a] = key.split(':').map(Number);
+  const expected = await page.evaluate(([x, y]) => window.MushafBookData.pageForAyah(x, y), [s, a]);
+  await expect.poll(async () => (await spread(page)).slots).toContain(expected);
+  await expect(page.locator(`.mb-w.is-selected[data-v="${key}"]`).first()).toBeVisible();
+});
+
+test('reading view switches to the scroll reader and back, keeping the surah', async ({ page }) => {
+  await page.goto('/?page=295');
+  await waitForBook(page);
+  await controls(page);
+  await page.getByRole('button', { name: 'Reading settings' }).click();
+  await page.locator('#readingViewSelect').selectOption('scroll');
+  await page.waitForFunction(() => !document.body.classList.contains('book-view') && document.getElementById('surahSelect')?.value === '18', null, {
+    timeout: 60_000,
+  });
+  await expect(page.locator('.verse-play-btn').first()).toBeVisible({ timeout: 60_000 });
+  await page.locator('#btnOpenMoreMenu').click();
+  await page.locator('#btnMenuReadingOptions').click();
+  await page.locator('#readingViewSelect').selectOption('book');
+  await waitForBook(page);
+  // Back in the book at Al-Kahf (the scroll reader keeps the surah).
+  expect(await page.evaluate(() => window.MushafBook.page)).toBe(293);
+});
+
+test('the toolbar still works after a dialog closes', async ({ page }) => {
+  await page.goto('/?page=3');
+  await waitForBook(page);
+  await controls(page);
+  await page.getByRole('button', { name: 'Bookmarks' }).click();
+  await expect(page.locator('#bookmarksModal')).not.toHaveClass(/hidden/);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#bookmarksModal')).toHaveClass(/hidden/);
+  await expect(page.locator('#closeBookmarksModal')).not.toHaveClass(/hidden/);
+  await expect(page.locator('#mushafBook')).not.toHaveAttribute('inert', '');
+  await controls(page);
+  await page.getByRole('button', { name: 'Next page' }).click();
+  await expect.poll(async () => (await spread(page)).page).toBe(5);
 });
 
 test.describe('phone', () => {
@@ -147,5 +220,37 @@ test.describe('phone', () => {
     await expect.poll(async () => (await spread(page)).page).toBe(11);
     const scrollW = await page.evaluate(() => document.documentElement.scrollWidth);
     expect(scrollW).toBeLessThanOrEqual(390);
+  });
+
+  test('controls hide while reading and a tap in the middle brings them back', async ({ page }) => {
+    await page.goto('/?page=10');
+    await waitForBook(page);
+    const root = page.locator('#mushafBook');
+    await expect(root).toHaveClass(/is-immersive/, { timeout: 8_000 });
+    const box = await page.locator('.mb-pages').boundingBox();
+    if (!box) throw new Error('no book');
+    await page.mouse.click(box.x + box.width * 0.5, box.y + box.height * 0.5);
+    await expect(root).not.toHaveClass(/is-immersive/);
+    await expect(page.getByRole('button', { name: 'More options' })).toBeVisible();
+  });
+
+  test('overflow menu reaches bookmarks, settings and night reading', async ({ page }) => {
+    await page.goto('/?page=10');
+    await waitForBook(page);
+    await controls(page);
+  await page.getByRole('button', { name: 'More options' }).click();
+    const menu = page.getByRole('menu', { name: 'More options' });
+    await menu.getByRole('button', { name: 'Night reading' }).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await controls(page);
+  await page.getByRole('button', { name: 'More options' }).click();
+    await menu.getByRole('button', { name: 'Bookmarks' }).click();
+    await expect(page.locator('#bookmarksModal')).not.toHaveClass(/hidden/);
+    await page.locator('#closeBookmarksModal').click();
+    await controls(page);
+  await page.getByRole('button', { name: 'More options' }).click();
+    await menu.getByRole('button', { name: 'Settings' }).click();
+    await expect(page.locator('#readingOptionsModal')).not.toHaveClass(/hidden/);
+    await expect(page.locator('#readingTurnBlock')).toBeVisible();
   });
 });
